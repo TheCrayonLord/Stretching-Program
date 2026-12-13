@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { loadBody } from './body.js';
+import { loadBody, spotUniforms, MAX_SPOTS } from './body.js';
 import { REGIONS, REGION_BY_ID } from './data.js';
 import { MUSCLES, MUSCLES_BY_REGION } from './muscles.js';
 import { EXERCISES, EXERCISE_BY_ID, EQUIPMENT } from './exercises.js';
+import { JOINTS, JOINT_BY_ID, METHODS, METHOD_BY_ID, KIND_LABEL, ITEM_FOR_SPOT, ITEM_FOR_MUSCLE } from './joints.js';
 import {
-  GOALS, READY, resolveStep, routineMinutes, stretchRef, exerciseRef, loadMine, saveMine, newId,
+  GOALS, READY, resolveStep, routineMinutes, stretchRef, exerciseRef, jointRef, loadMine, saveMine, newId,
 } from './routines.js';
 
 const canvas = document.getElementById('scene');
@@ -131,6 +132,36 @@ function focusMuscles(ids, dir) {
   flyTo(sphere.center, Math.max(sphere.radius * 1.55, 0.22), dir);
 }
 
+// the named spot(s) on the near (+x) side, or the central one
+function nearSpots(names) {
+  const out = [];
+  for (const n of names) {
+    const s = body.spots.get(n) || body.spots.get(`${n}_l`);
+    if (s) out.push(s);
+  }
+  return out;
+}
+// both sides, for the glow
+function allSpots(names) {
+  const out = [];
+  for (const n of names) for (const k of [n, `${n}_l`, `${n}_r`]) if (body.spots.has(k)) out.push(body.spots.get(k));
+  return out;
+}
+
+function focusJoint(j) {
+  const box = new THREE.Box3();
+  for (const s of nearSpots(j.spots)) {
+    box.expandByPoint(s.center.clone().addScalar(s.radius));
+    box.expandByPoint(s.center.clone().addScalar(-s.radius));
+  }
+  if (j.frame === 'tissue' || box.isEmpty()) {
+    for (const id of j.tissue) for (const m of body.muscles.get(id)?.near || []) box.expandByObject(m);
+  }
+  if (box.isEmpty()) return;
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  flyTo(sphere.center, Math.max(sphere.radius * 1.8, 0.24), j.view);
+}
+
 // look at the muscles from the side they face
 function viewFor(ids) {
   const v = new THREE.Vector3();
@@ -159,13 +190,14 @@ const store = {
   set(k, v) { try { localStorage.setItem(`stretchAtlas.${k}`, JSON.stringify(v)); } catch { /* storage unavailable */ } },
 };
 const state = {
-  tab: store.get('tab', 'stretch'),          // 'stretch' | 'exercise' | 'routine'
+  tab: store.get('tab', 'stretch'),          // 'stretch' | 'exercise' | 'joint' | 'routine'
   goal: store.get('goal', ''),               // routine goal filter, '' = all
   equip: new Set(store.get('equip', [])),    // empty = any equipment
-  view: { kind: 'list' },                    // list | region | exercise | routine {id, step} | player {id}
+  method: new Set(store.get('method', [])),  // joint drill methods, empty = all
+  view: { kind: 'list' },                    // list | region | exercise | joint | routine {id, step} | player {id}
   peel: false,                               // manual "deep layer" toggle
 };
-if (!['stretch', 'exercise', 'routine'].includes(state.tab)) state.tab = 'stretch';
+if (!['stretch', 'exercise', 'joint', 'routine'].includes(state.tab)) state.tab = 'stretch';
 let mine = loadMine();
 const getRoutine = (id) => mine.find((r) => r.id === id) || READY.find((r) => r.id === id);
 const isMine = (id) => mine.some((r) => r.id === id);
@@ -173,21 +205,33 @@ const stepsOf = (r) => r.steps.map(resolveStep).filter(Boolean);
 
 const regionMuscles = (id) => MUSCLES_BY_REGION[id] || [];
 const allowed = (ex) => !state.equip.size || ex.equipment.some((e) => state.equip.has(e));
+const methodOk = (d) => !state.method.size || state.method.has(d.method);
 const exercisesFor = (regionId) => {
   const ms = new Set(regionMuscles(regionId));
   return EXERCISES.filter((e) => e.primary.some((m) => ms.has(m)));
 };
 
 /* ---------- highlight ---------- */
-let hovered = null;   // muscle id under the mouse
+let hovered = null;   // muscle id (or 'j:<joint id>') under the mouse
+const hoveredTissue = (id) => hovered?.startsWith('j:') && JOINT_BY_ID[hovered.slice(2)].tissue.includes(id);
 let highlight = new Map(); // muscle id -> 1 (primary) | 0.5 (secondary)
 let autoPeel = false;
+let spotsOn = [];      // glowing joint spots
+let jointMode = false; // show the skeleton, ghost the muscles
 
 function computeHighlight() {
   highlight = new Map();
   autoPeel = false;
+  spotsOn = [];
+  jointMode = false;
   const v = state.view;
-  if (v.kind === 'region') {
+  if (v.kind === 'joint') {
+    const j = JOINT_BY_ID[v.id];
+    for (const id of j.support) highlight.set(id, 0.5);
+    for (const id of j.tissue) highlight.set(id, 1);
+    spotsOn = allSpots(j.spots);
+    jointMode = true;
+  } else if (v.kind === 'region') {
     const ids = v.spot ? [v.spot] : regionMuscles(v.id);
     for (const id of ids) highlight.set(id, 1);
     const deep = ids.filter((id) => MUSCLES[id].deep).length;
@@ -203,17 +247,26 @@ function computeHighlight() {
     const focus = idx != null && steps[idx] ? [steps[idx]] : steps;
     for (const st of focus) for (const id of st.secondary) if (!highlight.has(id)) highlight.set(id, 0.5);
     for (const st of focus) for (const id of st.primary) highlight.set(id, 1);
-    if (focus.length === 1) autoPeel = focus[0].primary.filter((id) => MUSCLES[id].deep).length * 2 > focus[0].primary.length;
+    spotsOn = allSpots(focus.flatMap((st) => st.spots || []));
+    jointMode = focus.length === 1 && focus[0].kind === 'joint';
+    if (focus.length === 1 && !jointMode) autoPeel = focus[0].primary.filter((id) => MUSCLES[id].deep).length * 2 > focus[0].primary.length;
   }
-  const peeling = autoPeel || state.peel;
+  const peeling = autoPeel || state.peel || jointMode;
   stage.classList.toggle('peeled', peeling);
-  legendEl.hidden = !(v.kind === 'exercise' || ((v.kind === 'routine' || v.kind === 'player') && [...highlight.values()].includes(0.5)));
+  legendEl.hidden = !(v.kind === 'exercise' || jointMode || ((v.kind === 'routine' || v.kind === 'player') && [...highlight.values()].includes(0.5)));
+  legendEl.innerHTML = jointMode
+    ? `<span><i class="swatch spot"></i>Joint &amp; tissue</span><span><i class="swatch secondary"></i>Supporting muscles</span>`
+    : '<span><i class="swatch primary"></i>Primary</span><span><i class="swatch secondary"></i>Secondary</span>';
+  const sp = spotUniforms.uSpots.value;
+  spotsOn.slice(0, MAX_SPOTS).forEach((s, i) => sp[i].set(s.center.x, s.center.y, s.center.z, s.radius));
+  spotUniforms.uSpotN.value = Math.min(spotsOn.length, MAX_SPOTS);
 }
 
 const WHITE = new THREE.Color(0xffffff);
 const DIM = new THREE.Color(0xc4b2a8);
 const PRIMARY = new THREE.Color(0xff6a00);
 const SECONDARY = new THREE.Color(0xffe9a8);
+const TISSUE = new THREE.Color(0xff9a50); // tendons and bands are pale, so tint them as well
 
 function setFade(mat, target) {
   const f = mat.userData.fade + (target - mat.userData.fade) * 0.18;
@@ -227,20 +280,26 @@ function setFade(mat, target) {
 function paint(time) {
   const pulse = 0.68 + 0.18 * Math.sin(time / 260);
   const any = highlight.size > 0;
-  const peeling = autoPeel || state.peel;
+  const peeling = autoPeel || state.peel || jointMode;
   for (const [id, g] of body.muscles) {
     const level = highlight.get(id) || 0;
     const m = g.mat;
-    m.color.lerp(level || !any ? WHITE : DIM, 0.15);
+    m.color.lerp(jointMode && level === 1 ? TISSUE : level || !any ? WHITE : DIM, 0.15);
     m.emissive.lerp(level === 0.5 ? SECONDARY : PRIMARY, 0.3);
-    const glow = level === 1 ? pulse : level ? 0.3 : id === hovered ? 0.22 : 0;
+    const glow = level === 1 ? pulse : level ? 0.3 : id === hovered || hoveredTissue(id) ? 0.22 : 0;
     m.emissiveIntensity += (glow - m.emissiveIntensity) * 0.2;
-    // with a selection, everything else turns to a ghost; without one, only the outer layer does
-    const fade = !peeling || level ? 1 : !MUSCLES[id].deep ? 0.07 : any ? 0.14 : 1;
+    // with a selection, everything else turns to a ghost; without one, only the outer layer does.
+    // Joints: the skeleton shows through, supporting muscles are see-through.
+    const fade = jointMode
+      ? (level === 1 ? 1 : level ? 0.24 : 0.05)
+      : !peeling || level ? 1 : !MUSCLES[id].deep ? 0.07 : any ? 0.14 : 1;
     setFade(m, fade);
   }
   setFade(body.faceMat, peeling ? 0.07 : 1);
-  setFade(body.boneMat, peeling ? 0.32 : 1);
+  setFade(body.boneMat, jointMode ? 1 : peeling ? 0.32 : 1);
+  const target = spotUniforms.uSpotN.value ? 1 + 0.45 * Math.sin(time / 260) : 0;
+  const u = spotUniforms.uSpotGlow;
+  u.value += (target - u.value) * 0.2;
 }
 
 /* ---------- navigation ---------- */
@@ -260,6 +319,10 @@ function show(view, { fly = true } = {}) {
       else focusMuscles(regionMuscles(view.id), REGION_BY_ID[view.id].view);
     }
     renderRegion(REGION_BY_ID[view.id], view.spot);
+  } else if (view.kind === 'joint') {
+    const j = JOINT_BY_ID[view.id];
+    if (fly) focusJoint(j);
+    renderJoint(j);
   } else if (view.kind === 'exercise') {
     const ex = EXERCISE_BY_ID[view.id];
     if (fly) focusMuscles(ex.primary, viewFor(ex.primary));
@@ -275,6 +338,7 @@ function show(view, { fly = true } = {}) {
   }
 }
 function focusStep(st) {
+  if (st.kind === 'joint') return focusJoint(st.joint);
   focusMuscles(st.primary, st.kind === 'stretch' ? st.region.view : viewFor(st.primary));
 }
 const openRegion = (id, opts) => show({ kind: 'region', id }, opts);
@@ -288,7 +352,8 @@ function setTab(tab) {
   filtersEl.hidden = tab === 'stretch';
   const v = state.view;
   if (tab === 'routine') show(v.kind === 'routine' ? v : { kind: 'list' }, { fly: v.kind !== 'list' });
-  else if (v.kind === 'routine' || v.kind === 'player') show({ kind: 'list' });
+  else if (tab === 'joint') show(v.kind === 'joint' ? v : { kind: 'list' }, { fly: v.kind !== 'list' });
+  else if (v.kind === 'routine' || v.kind === 'player' || v.kind === 'joint') show({ kind: 'list' });
   else if (v.kind === 'exercise') show({ kind: 'region', id: v.from || MUSCLES[EXERCISE_BY_ID[v.id].primary[0]].region }, { fly: false });
   else show(v, { fly: false });
 }
@@ -303,13 +368,27 @@ function pick(ev) {
   raycaster.setFromCamera(ndc, camera);
   for (const hit of raycaster.intersectObjects(body.pickables, false)) {
     if (hit.object.material.opacity < 0.5) continue; // faded layer: look through it
+    if (state.tab === 'joint') return jointAt(hit);
     return hit.object.userData.muscle || null;
   }
   return null;
 }
 
+// Joints tab: the structure under the pointer (a tissue, else the nearest spot)
+function jointAt(hit) {
+  const m = hit.object.userData.muscle;
+  if (ITEM_FOR_MUSCLE[m]) return `j:${ITEM_FOR_MUSCLE[m]}`;
+  let best = null, bestD = 0.14;
+  for (const [name, s] of body.spots) {
+    const d = hit.point.distanceTo(s.center) - s.radius;
+    if (d < bestD) { bestD = d; best = name.replace(/_[lr]$/, ''); }
+  }
+  return best && ITEM_FOR_SPOT[best] ? `j:${ITEM_FOR_SPOT[best]}` : null;
+}
+
 function tapMuscle(id) {
   if (state.view.kind === 'player') return; // don't leave a workout by accident
+  if (id.startsWith('j:')) { searchEl.value = ''; return show({ kind: 'joint', id: id.slice(2) }); }
   if (state.tab === 'routine') { state.view = { kind: 'list' }; setTab('stretch'); }
   const m = MUSCLES[id];
   const v = state.view;
@@ -338,8 +417,13 @@ canvas.addEventListener('pointermove', (ev) => {
     canvas.classList.toggle('hot', !!hovered);
     if (hovered) {
       const r = stage.getBoundingClientRect();
-      const m = MUSCLES[hovered];
-      tip.innerHTML = `${esc(m.name)}<small>${esc(REGION_BY_ID[m.region].name)}</small>`;
+      if (hovered.startsWith('j:')) {
+        const j = JOINT_BY_ID[hovered.slice(2)];
+        tip.innerHTML = `${esc(j.name)}<small>${KIND_LABEL[j.kind]}</small>`;
+      } else {
+        const m = MUSCLES[hovered];
+        tip.innerHTML = `${esc(m.name)}<small>${esc(REGION_BY_ID[m.region].name)}</small>`;
+      }
       tip.style.left = `${ev.clientX - r.left}px`;
       tip.style.top = `${ev.clientY - r.top}px`;
     }
@@ -374,6 +458,14 @@ const EQUIP_LABEL = Object.fromEntries(EQUIPMENT);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function renderFilters() {
+  if (state.tab === 'joint') {
+    filtersEl.innerHTML = `<span class="filters-label" id="method-label">Method</span>
+      <div class="chips" role="group" aria-labelledby="method-label">
+        ${METHODS.map(([id, label]) => `<button type="button" class="chip" data-method="${id}" aria-pressed="${state.method.has(id)}">${label}</button>`).join('')}
+        ${state.method.size ? '<button type="button" class="chip clear" data-method="">Clear</button>' : ''}
+      </div>`;
+    return;
+  }
   if (state.tab === 'routine') {
     filtersEl.innerHTML = `<span class="filters-label" id="goal-label">Goal</span>
       <div class="chips" role="group" aria-labelledby="goal-label">
@@ -427,11 +519,11 @@ function searchRegions(terms) {
 function routineRow(r) {
   const steps = stepsOf(r);
   const kinds = new Set(steps.map((s) => s.kind));
-  const what = kinds.size === 2 ? 'steps' : kinds.has('exercise') ? 'exercises' : 'stretches';
+  const what = kinds.size > 1 ? 'step' : kinds.has('exercise') ? 'exercise' : kinds.has('joint') ? 'drill' : 'stretch';
   const goals = (r.goals || []).map((g) => `<i>${esc(GOALS.find(([id]) => id === g)[1])}</i>`).join('');
   return `<button class="row" type="button" data-routine="${r.id}">
       <b>${esc(r.name)}</b>
-      <span>${steps.length ? `${steps.length} ${what} · about ${routineMinutes(steps)} min` : 'Empty, add stretches or exercises'}</span>
+      <span>${steps.length ? `${steps.length} ${what}${steps.length === 1 ? '' : what === 'stretch' ? 'es' : 's'} · about ${routineMinutes(steps)} min` : 'Empty, add stretches or exercises'}</span>
       ${goals ? `<span class="tags">${goals}</span>` : ''}
     </button>`;
 }
@@ -444,10 +536,41 @@ function renderRoutineList(terms) {
     <h3 class="section">My routines</h3>
     ${myList.map(routineRow).join('')}
     ${terms.length ? '' : `<div class="pad"><button type="button" class="ghost-btn" data-act="new">+ New routine</button>
-      ${mine.length ? '' : '<p class="note">Build your own: tap <b>+ Routine</b> on any stretch or exercise. Saved in this browser.</p>'}</div>`}
+      ${mine.length ? '' : '<p class="note">Build your own: tap <b>+ Routine</b> on any stretch, exercise or joint drill. Saved in this browser.</p>'}</div>`}
     <h3 class="section">Ready-made${state.goal ? ` · ${esc(GOALS.find(([id]) => id === state.goal)[1])}` : ''}</h3>
     ${ready.map(routineRow).join('') || '<p class="empty">No ready-made routines match.</p>'}
     <div class="empty">${CREDIT}</div>`;
+}
+
+function jointRow(j, via) {
+  const n = j.drills.filter(methodOk).length;
+  return `<button class="row" type="button" data-joint="${j.id}">
+      <b>${esc(j.name)}</b>
+      <span>${plural(n, 'drill')} · ${esc(j.issues)}</span>
+      ${via ? `<em>Includes: ${esc(via)}</em>` : ''}
+    </button>`;
+}
+
+function renderJointList(terms) {
+  if (!terms.length) {
+    listEl.innerHTML = `
+      <h3 class="section">Joints</h3>
+      ${JOINTS.filter((j) => j.kind === 'joint').map((j) => jointRow(j)).join('')}
+      <h3 class="section">Tendons, ligaments &amp; bands</h3>
+      ${JOINTS.filter((j) => j.kind !== 'joint').map((j) => jointRow(j)).join('')}
+      <div class="empty">${CREDIT}</div>`;
+    return;
+  }
+  const out = [];
+  for (const j of JOINTS) {
+    const own = `${j.name} ${j.structures} ${j.issues} ${j.aliases} ${KIND_LABEL[j.kind]}`.toLowerCase();
+    if (terms.every((t) => own.includes(t))) { out.push({ j, rank: j.name.toLowerCase().startsWith(terms[0]) ? 0 : 1 }); continue; }
+    const d = j.drills.find((x) => terms.every((t) => x.name.toLowerCase().includes(t)));
+    if (d) out.push({ j, via: d.name, rank: 2 });
+  }
+  out.sort((a, b) => a.rank - b.rank);
+  listEl.innerHTML = out.map(({ j, via }) => jointRow(j, via)).join('')
+    || `<p class="empty">Nothing matches “${esc(searchEl.value)}”. Try “knee”, “achilles” or “tennis elbow”.</p>`;
 }
 
 function renderList() {
@@ -455,6 +578,7 @@ function renderList() {
   listEl.hidden = false;
   const terms = searchEl.value.toLowerCase().split(/\s+/).filter(Boolean);
   if (state.tab === 'routine') return renderRoutineList(terms);
+  if (state.tab === 'joint') return renderJointList(terms);
   if (!terms.length) {
     listEl.innerHTML = `
       <h3 class="section">Muscle groups</h3>
@@ -546,8 +670,50 @@ function renderExercise(ex, from) {
     ${CREDIT}`;
 }
 
+const methodTag = (id) => `<i class="type m-${id}">${METHOD_BY_ID[id].label}</i>`;
+
+function renderJoint(j) {
+  listEl.hidden = true;
+  detailEl.hidden = false;
+  detailEl.scrollTop = 0;
+  const shown = j.drills.filter(methodOk);
+  const groups = METHODS.map(([id, label, about]) => {
+    const items = shown.filter((d) => d.method === id);
+    if (!items.length) return '';
+    return `<h3 class="section method">${label}<small>${esc(about)}</small></h3>` + items.map((d) => `
+      <section class="stretch">
+        <h3>${esc(d.name)}</h3>
+        <span class="hold">${esc(d.dose)}</span>
+        <p>${esc(d.how)}</p>
+        <div class="card-actions">
+          <a href="${esc(d.url)}" target="_blank" rel="noopener">Watch on YouTube</a>
+          <button type="button" class="add" data-add="${esc(jointRef(j.id, d.name))}">+ Routine</button>
+        </div>
+      </section>`).join('');
+  }).join('');
+  const hidden = j.drills.length - shown.length;
+  detailEl.innerHTML = `
+    <button class="back" type="button" data-nav="list">&larr; All joints &amp; tendons</button>
+    <h2>${esc(j.name)}</h2>
+    <span class="tags big"><i class="type kind-${j.kind}">${KIND_LABEL[j.kind]}</i></span>
+    <p class="hint">${esc(j.about)}</p>
+    <dl class="facts">
+      <dt>What’s there</dt><dd>${esc(j.structures)}</dd>
+      <dt>Common problems</dt><dd>${esc(j.issues)}</dd>
+    </dl>
+    ${j.tissue.length ? `<h3 class="section"><span class="swatch primary"></span>${j.kind === 'joint' ? 'Tissue' : 'The structure'}</h3>${muscleChips(j.tissue, { link: true })}` : ''}
+    ${j.support.length ? `<h3 class="section"><span class="swatch secondary"></span>Muscles that protect it</h3>${muscleChips(j.support, { link: true })}` : ''}
+    <h2 class="sub">Ways to strengthen it</h2>
+    ${groups || `<p class="empty">No drills use the selected methods. <button type="button" class="link" data-method="">Show all methods</button></p>`}
+    ${hidden && shown.length ? `<p class="note">${plural(hidden, 'more drill')} hidden by the method filter.</p>` : ''}
+    ${j.related ? `<p class="related"><button type="button" class="ghost-btn" data-nav="stretch:${j.related}">Stretches for ${esc(REGION_BY_ID[j.related].name)} &rarr;</button></p>` : ''}
+    <p class="note">Not medical advice. Joints and tendons adapt slowly: progress over weeks. Mild discomfort (3/10 or less) that settles by the next morning is usually fine; sharp pain, swelling, locking or giving way means see a physio or doctor.</p>
+    ${CREDIT}`;
+}
+
 /* ---------- routines ---------- */
 const typeTag = (st) => st.kind === 'stretch' ? '<i class="type stretch-tag">Stretch</i>'
+  : st.kind === 'joint' ? methodTag(st.drill.method)
   : `<i class="type ${st.ex.type}">${st.ex.type === 'compound' ? 'Compound' : 'Isolation'}</i>`;
 let confirmDelete = false;
 let renaming = false;
@@ -759,7 +925,7 @@ function startWork() {
 function finishWork() {
   const st = player.steps[player.i];
   if (player.side < st.sides) { player.side++; return setPhase('ready', READY_SECS); }
-  if (player.set < st.sets) { player.set++; player.side = 1; beep(660, 0.25); return setPhase('rest', st.kind === 'exercise' ? st.rest : st.rest); }
+  if (player.set < st.sets) { player.set++; player.side = 1; beep(660, 0.25); return setPhase('rest', st.rest); }
   nextStep();
 }
 
@@ -818,7 +984,7 @@ function renderPlayer() {
   const st = player.steps[player.i];
   const nextSt = player.steps[player.i + 1];
   const sideLabel = st.sides > 1 ? (player.side === 1 ? 'Left side' : 'Right side') : '';
-  const setLabel = st.sets > 1 ? `${st.kind === 'exercise' ? 'Set' : 'Round'} ${player.set} of ${st.sets}` : '';
+  const setLabel = st.sets > 1 ? `${st.kind === 'stretch' ? 'Round' : 'Set'} ${player.set} of ${st.sets}` : '';
   const what = [setLabel, sideLabel].filter(Boolean).join(' · ');
   let label, center, action = '';
   if (player.phase === 'ready') {
@@ -830,12 +996,13 @@ function renderPlayer() {
     center = `<div id="clock" class="clock">${fmt(player.left)}</div>`;
     action = '<button type="button" class="ghost-btn" data-p="go">Skip rest</button>';
   } else if (st.secs) {
-    label = st.kind === 'stretch' ? `Hold${what ? ` · ${what}` : ''}` : (what || 'Go');
+    const hold = st.kind === 'stretch' || st.drill?.method === 'iso';
+    label = hold ? `Hold${what ? ` · ${what}` : ''}` : (what || 'Go');
     center = `<div id="clock" class="clock">${fmt(player.left)}</div>`;
   } else {
     label = what || 'Go';
     center = `<div class="clock reps">${esc(st.reps)}</div>`;
-    action = `<button type="button" class="start-btn" data-p="done">${st.kind === 'exercise' ? 'Set done' : 'Done'}</button>`;
+    action = `<button type="button" class="start-btn" data-p="done">${st.kind === 'stretch' || st.sets < 2 ? 'Done' : 'Set done'}</button>`;
   }
   detailEl.innerHTML = `
     <div class="player">
@@ -882,6 +1049,15 @@ document.querySelector('.tabs').addEventListener('click', (ev) => {
   if (b && b.dataset.tab !== state.tab) setTab(b.dataset.tab);
 });
 
+function setMethod(id) {
+  if (!id) state.method.clear();
+  else if (state.method.has(id)) state.method.delete(id);
+  else state.method.add(id);
+  store.set('method', [...state.method]);
+  renderFilters();
+  show(state.view, { fly: false });
+}
+
 function setEquip(id) {
   if (!id) state.equip.clear();
   else if (state.equip.has(id)) state.equip.delete(id);
@@ -898,12 +1074,14 @@ filtersEl.addEventListener('click', (ev) => {
     renderFilters();
     return show({ kind: 'list' }, { fly: false });
   }
+  const m = ev.target.closest('[data-method]');
+  if (m) return setMethod(m.dataset.method);
   const b = ev.target.closest('[data-equip]');
   if (b) setEquip(b.dataset.equip);
 });
 
 function onPanelClick(ev) {
-  const t = ev.target.closest('[data-region],[data-exercise],[data-muscle],[data-nav],[data-equip],[data-routine],[data-act],[data-add],[data-p]');
+  const t = ev.target.closest('[data-region],[data-exercise],[data-joint],[data-muscle],[data-nav],[data-equip],[data-method],[data-routine],[data-act],[data-add],[data-p]');
   if (!t || t.disabled) return;
   const d = t.dataset;
   if (d.p) return playerAction(d.p);
@@ -912,6 +1090,8 @@ function onPanelClick(ev) {
   if (d.act) return routineAction(d.act, d.i != null ? Number(d.i) : null);
   if (d.routine) { searchEl.blur(); confirmDelete = false; renaming = false; return show({ kind: 'routine', id: d.routine }); }
   if (d.equip !== undefined) return setEquip(d.equip);
+  if (d.method !== undefined) return setMethod(d.method);
+  if (d.joint) { searchEl.blur(); return show({ kind: 'joint', id: d.joint }); }
   if (d.region) { searchEl.blur(); return openRegion(d.region); }
   if (d.exercise) {
     const v = state.view;
@@ -919,12 +1099,16 @@ function onPanelClick(ev) {
   }
   if (d.muscle) {
     const m = MUSCLES[d.muscle];
-    if (d.link) return openRegion(m.region);
+    if (d.link) {
+      if (state.tab === 'joint') { state.view = { kind: 'list' }; setTab('exercise'); }
+      return openRegion(m.region);
+    }
     const v = state.view;
     return show({ kind: 'region', id: v.id, spot: v.spot === d.muscle ? null : d.muscle });
   }
   if (d.nav === 'list') { renaming = false; confirmDelete = false; return show({ kind: 'list' }); }
   if (d.nav.startsWith('region:')) return openRegion(d.nav.slice(7));
+  if (d.nav.startsWith('stretch:')) { state.view = { kind: 'list' }; setTab('stretch'); return openRegion(d.nav.slice(8)); }
 }
 listEl.addEventListener('click', onPanelClick);
 detailEl.addEventListener('click', onPanelClick);
@@ -966,6 +1150,7 @@ window.stretchAtlas = {
   select: (id) => openRegion(id),
   exercise: (name) => show({ kind: 'exercise', id: EXERCISES.find((e) => e.name === name).id, from: null }),
   routine: (id) => { setTab('routine'); show({ kind: 'routine', id }); },
+  joint: (id) => { setTab('joint'); show({ kind: 'joint', id }); },
 };
 
 // offline support when hosted (ignored where service workers aren't allowed)

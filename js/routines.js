@@ -1,9 +1,10 @@
 // Routines: ready-made ones grouped by goal, plus the viewer's own (saved in
 // this browser). A routine is a list of step refs:
-//   's:<region id>:<stretch name>'  or  'e:<exercise name>'
+//   's:<region id>:<stretch name>', 'e:<exercise name>' or 'j:<joint id>:<drill name>'
 import { REGIONS, REGION_BY_ID } from './data.js';
 import { EXERCISES } from './exercises.js';
 import { MUSCLES_BY_REGION } from './muscles.js';
+import { JOINT_BY_ID } from './joints.js';
 
 export const GOALS = [
   ['desk', 'Desk & posture'],
@@ -12,6 +13,7 @@ export const GOALS = [
   ['flexibility', 'Flexibility'],
   ['strength', 'Strength'],
   ['core', 'Core'],
+  ['joints', 'Joints & tendons'],
 ];
 
 const EX_BY_NAME = Object.fromEntries(EXERCISES.map((e) => [e.name, e]));
@@ -43,8 +45,28 @@ function exerciseTiming(ex) {
   return { sets, sides, secs, reps: secs ? null : per, rest };
 }
 
+// "5 × 45 s", "3 × 15 each side", "3 × 6 × 10 s" (holds counted as reps)
+function drillTiming(d) {
+  const parts = d.dose.split('×').map((s) => s.trim());
+  const sets = parts.length > 1 ? first(parts[0]) : 1;
+  const per = parts.slice(1).join(' × ') || parts[0];
+  const m = parts.length === 2 && per.match(/^(\d+)(?:–\d+)?\s*(s|min)\b/);
+  const secs = m ? first(m[1]) * (m[2] === 'min' ? 60 : 1) : null;
+  const sides = secs && /each side/.test(per) ? 2 : 1;
+  const rest = d.method === 'iso' ? 30 : d.method === 'mob' ? 15 : 45;
+  return { sets, sides, secs, reps: secs ? null : per, rest };
+}
+
 /* ---------- steps ---------- */
 export function resolveStep(ref) {
+  if (ref.startsWith('j:')) {
+    const [, jointId, ...rest] = ref.split(':');
+    const joint = JOINT_BY_ID[jointId];
+    const d = joint && joint.drills.find((x) => x.name === rest.join(':'));
+    if (!d) return null;
+    return { ref, kind: 'joint', name: d.name, joint, drill: d, how: d.how, url: d.url, dose: d.dose,
+      primary: joint.tissue, secondary: joint.support, spots: joint.spots, ...drillTiming(d) };
+  }
   if (ref.startsWith('e:')) {
     const ex = EX_BY_NAME[ref.slice(2)];
     if (!ex) return null;
@@ -61,11 +83,12 @@ export function resolveStep(ref) {
 
 export const stretchRef = (regionId, name) => `s:${regionId}:${name}`;
 export const exerciseRef = (name) => `e:${name}`;
+export const jointRef = (jointId, name) => `j:${jointId}:${name}`;
 
 // rough length in seconds, assuming ~3 s per rep
 export function stepSeconds(s) {
   const work = s.secs ?? (parseFloat(s.reps) || 10) * 3;
-  return s.sets * s.sides * work + (s.sets * s.sides - 1) * (s.kind === 'exercise' ? s.rest : 5);
+  return s.sets * s.sides * work + (s.sets * s.sides - 1) * (s.kind === 'stretch' ? 5 : s.rest);
 }
 export function routineMinutes(steps) {
   const secs = steps.reduce((t, s) => t + stepSeconds(s) + 10, 0);
@@ -73,7 +96,7 @@ export function routineMinutes(steps) {
 }
 
 /* ---------- ready-made ---------- */
-const S = stretchRef, E = exerciseRef;
+const S = stretchRef, E = exerciseRef, D = jointRef;
 export const READY = [
   {
     id: 'desk-reset', name: 'Desk Reset', goals: ['desk'],
@@ -155,6 +178,31 @@ export const READY = [
     about: 'Rotator cuff strength and mobility for pain-free pressing and overhead work.',
     steps: [E('Band External Rotation'), E('Band Internal Rotation'), E('Full-Can Raise'), E('Face Pull'),
       S('rotatorcuff', 'Sleeper Stretch'), S('rotatorcuff', 'Cross-Body Stretch')],
+  },
+  {
+    id: 'knee-resilience', name: 'Knee Resilience', goals: ['joints', 'running'],
+    about: 'Isometric, slow and balance work for the knee joint and patellar tendon.',
+    steps: [D('knee', 'Wall Sit'), D('knee', 'Terminal Knee Extension'), D('patellart', 'Split Squat'), D('knee', 'Step-Down'),
+      D('knee', 'Single-Leg Balance Reach'), D('itbandt', 'Side-Lying Hip Abduction')],
+  },
+  {
+    id: 'tendon-runner', name: 'Tendon Care for Runners', goals: ['joints', 'running'],
+    about: 'Load the Achilles, plantar fascia and hamstring tendons. Mild discomfort (3/10 or less) that settles by the next day is OK.',
+    steps: [D('achillest', 'Isometric Calf Hold'), D('achillest', 'Eccentric Heel Drop'), D('plantarf', 'Towel Heel Raise'),
+      D('hamtendon', 'Isometric Bridge Hold'), D('anklelig', 'Single-Leg Balance'), D('anklejoint', 'Pogo Hops')],
+  },
+  {
+    id: 'joint-mobility', name: 'Daily Joint Flow', goals: ['joints', 'flexibility'],
+    about: 'Controlled circles for every major joint. Takes about 10 minutes.',
+    steps: [D('neckjoint', 'Neck CARs'), D('shoulder', 'Shoulder CARs'), D('elbow', 'Elbow CARs'), D('wrist', 'Wrist CARs'),
+      D('midback', 'Open Book'), D('lowback', 'Cat-Cow'), D('hipjoint', 'Hip CARs'), D('hipjoint', '90/90 Switches'),
+      D('anklejoint', 'Ankle CARs')],
+  },
+  {
+    id: 'elbow-wrist', name: 'Elbow & Wrist Armour', goals: ['joints', 'strength'],
+    about: 'For lifters, climbers and keyboard users: tennis and golfer’s elbow prevention plus wrist strength.',
+    steps: [D('wrist', 'Wrist CARs'), D('tennis', 'Isometric Wrist Extension'), D('golfers', 'Isometric Wrist Flexion'),
+      D('tennis', 'Eccentric Wrist Extension'), D('elbow', 'Hammer Rotations'), D('wrist', 'Rice Bucket Training')],
   },
 ];
 

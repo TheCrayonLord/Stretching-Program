@@ -16,6 +16,7 @@ Meshes are merged per muscle id + side and written as one compact binary.
 import csv, json, os, re, struct, sys
 import numpy as np
 import trimesh
+from scipy.spatial import cKDTree
 import fast_simplification
 
 STL, PARTS, FMA, OUT = sys.argv[1:5]
@@ -248,6 +249,89 @@ for p in parts:
     g['n'] += len(v)
     g['names'].append(p['name'])
 
+# ---------------------------------------------------------------- joint spots
+# Points (centre + radius) where joints, tendons and ligaments sit, found from
+# the full-resolution bones. The viewer makes the surface glow around them.
+def bone_v(pat, side=None):
+    out = []
+    for p in parts:
+        if p['kind'] != 'bone':
+            continue
+        n = p['name']
+        if side and not n.startswith(side + ' '):
+            continue
+        if re.search(pat, re.sub(r'^(left|right) ', '', n)):
+            out.append(to_scene(np.asarray(p['mesh'].vertices, dtype=np.float64)))
+    if not out:
+        raise SystemExit(f'no bone matches {pat!r} {side}')
+    return np.concatenate(out)
+
+def contact(a, b, lo=0.018, hi=0.07):
+    """where two bones meet: points of each within a growing gap of the other"""
+    da, _ = cKDTree(b).query(a)
+    db, _ = cKDTree(a).query(b)
+    for gap in (0.002, 0.004, 0.007, 0.011, 0.016, 0.024, 0.035):
+        pts = np.concatenate([a[da < gap], b[db < gap]])
+        if len(pts) >= 60:
+            break
+    c = pts.mean(0)
+    r = np.sqrt(((pts - c) ** 2).sum(1).mean()) * 1.3
+    return c, float(np.clip(r, lo, hi))
+
+def extreme(v, axis, sign, frac=0.03, within=None):
+    """mean of the vertices furthest along +/- axis (optionally of a sub-range)"""
+    if within is not None:
+        v = v[within(v)]
+    k = max(5, int(len(v) * frac))
+    order = np.argsort(sign * v[:, axis])[::-1][:k]
+    return v[order].mean(0)
+
+def band(v, axis, a, b):
+    """vertices between fractions a..b of the extent along axis"""
+    lo_, hi_ = v[:, axis].min(), v[:, axis].max()
+    t = (v[:, axis] - lo_) / (hi_ - lo_)
+    return v[(t >= a) & (t <= b)]
+
+raw_spots = {}
+for side, sx in (('left', 1), ('right', -1)):
+    s = side[0]
+    hum, scap, clav = bone_v(r'^humerus$', side), bone_v(r'^scapula$', side), bone_v(r'^clavicle$', side)
+    rad, uln = bone_v(r'^radius$', side), bone_v(r'^ulna$', side)
+    carp = bone_v(r'^(scaphoid|lunate|triquetral)$', side)
+    fem, hipb, tib, fib = bone_v(r'^femur$', side), bone_v(r'^hip bone$', side), bone_v(r'^tibia$', side), bone_v(r'^fibula$', side)
+    pat, tal, calc = bone_v(r'^patella$', side), bone_v(r'^talus$', side), bone_v(r'^calcaneus$', side)
+    sac = bone_v(r'^sacrum$')
+    stern = bone_v(r'^manubrium$')
+    raw_spots[f'shoulder_{s}'] = contact(hum, scap, 0.03, 0.05)
+    raw_spots[f'ac_{s}'] = contact(clav, scap, 0.02, 0.03)
+    raw_spots[f'sc_{s}'] = contact(clav, stern, 0.018, 0.028)
+    raw_spots[f'elbow_{s}'] = contact(hum, np.concatenate([rad, uln]), 0.03, 0.045)
+    raw_spots[f'wrist_{s}'] = contact(np.concatenate([rad, uln]), carp, 0.025, 0.035)
+    distal = band(hum, 1, 0.0, 0.1)
+    raw_spots[f'lat_epi_{s}'] = (extreme(distal, 0, sx), 0.026)
+    raw_spots[f'med_epi_{s}'] = (extreme(distal, 0, -sx), 0.026)
+    raw_spots[f'hip_{s}'] = contact(fem, hipb, 0.035, 0.05)
+    raw_spots[f'gtroch_{s}'] = (extreme(band(fem, 1, 0.85, 1.0), 0, sx, 0.05), 0.035)
+    low = band(hipb, 1, 0.0, 0.15)
+    raw_spots[f'ischial_{s}'] = (extreme(low, 2, -1, 0.15), 0.03)
+    raw_spots[f'si_{s}'] = contact(sac, hipb, 0.025, 0.04)
+    raw_spots[f'knee_{s}'] = contact(fem, tib, 0.04, 0.055)
+    raw_spots[f'pfj_{s}'] = contact(pat, fem, 0.025, 0.035)
+    p_low = extreme(pat, 1, -1, 0.05)
+    tub = extreme(band(tib, 1, 0.86, 0.94), 2, 1, 0.04)
+    raw_spots[f'patellar_{s}'] = ((p_low + tub) / 2, float(np.linalg.norm(p_low - tub) * 0.6 + 0.012))
+    raw_spots[f'ankle_{s}'] = contact(tib, tal, 0.03, 0.04)
+    raw_spots[f'ankle_lat_{s}'] = contact(fib, tal, 0.022, 0.03)
+    raw_spots[f'heel_{s}'] = (extreme(calc, 2, -1, 0.04), 0.025)
+    raw_spots[f'plantar_{s}'] = (extreme(calc, 1, -1, 0.05), 0.03)
+
+def disc(name, r):
+    v = bone_v(rf'^intervertebral disk of {name}$')
+    return v.mean(0), r
+raw_spots['cervical'] = disc('fifth cervical vertebra', 0.035)
+raw_spots['thoracic'] = (np.mean([disc(n, 0)[0] for n in ('fifth thoracic vertebra', 'eighth thoracic vertebra')], 0), 0.075)
+raw_spots['lumbar'] = (np.mean([disc(n, 0)[0] for n in ('fourth lumbar vertebra', 'fifth lumbar vertebra')], 0), 0.05)
+
 # ---------------------------------------------------------------- write
 allv = np.concatenate([np.concatenate(g['v']) for g in groups.values()])
 lo, hi = allv.min(0), allv.max(0)
@@ -257,7 +341,8 @@ size = hi - lo
 PERP_RANGE = 0.5  # metres mapped onto int16
 
 header = dict(origin=(lo - offset).tolist(), size=size.tolist(), perpRange=PERP_RANGE, meshes=[],
-              source='BodyParts3D, (c) The Database Center for Life Science, CC BY-SA 2.1 Japan')
+              source='BodyParts3D, (c) The Database Center for Life Science, CC BY-SA 2.1 Japan',
+              spots={k: [*np.round(c - offset, 4).tolist(), round(r, 4)] for k, (c, r) in raw_spots.items()})
 blob = bytearray()
 def push(arr):
     while len(blob) % 4:

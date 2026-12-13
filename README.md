@@ -3,11 +3,21 @@
 An interactive stretching and exercise guide built around a 3D figure drawn in
 the style of a muscular-system anatomy chart.
 
-- **Three tabs** – *Stretches*, *Exercises* and *Routines* share the same body
-  and search.
-- **Routines** – 14 ready-made routines filtered by goal (desk & posture, back
-  pain, running, flexibility, strength, core), plus your own: tap **+ Routine**
-  on any stretch or exercise, then reorder, rename or copy. Your routines are
+- **Four tabs** – *Stretches*, *Exercises*, *Joints* and *Routines* share the
+  same body and search.
+- **Joints** – 10 joints (shoulder, elbow, wrist, neck, mid-back, lower back,
+  SI joint, hip, knee, ankle) and 10 tendons, ligaments and bands (IT band,
+  Achilles, patellar tendon, rotator cuff tendons, tennis and golfer's elbow,
+  gluteal and hamstring tendons, plantar fascia, ankle ligaments). The body
+  turns see-through, the joint glows on the skeleton and the muscles that
+  protect it are shown. Each has drills grouped by *how* they strengthen it:
+  isometric, eccentric, heavy & slow, stability & balance, mobility & control,
+  and spring & impact, with a method filter. On this tab, tapping the body
+  opens the nearest joint.
+- **Routines** – 18 ready-made routines filtered by goal (desk & posture, back
+  pain, running, flexibility, strength, core, joints & tendons), plus your own:
+  tap **+ Routine** on any stretch, exercise or joint drill, then reorder,
+  rename or copy. Your routines are
   saved in the browser.
 - **Guided player** – press Start and it walks you through each step with a
   countdown for holds, left/right sides, sets and rest, beeps, pause and skip,
@@ -49,11 +59,12 @@ home screen and works offline after the first visit (`sw.js`).
 | `js/data.js` | Muscle groups, search aliases and stretches |
 | `js/muscles.js` | The 87 selectable muscles: name, group and whether they sit deep |
 | `js/exercises.js` | Exercises with type, equipment and primary / secondary muscles |
+| `js/joints.js` | Joints, tendons, ligaments and bands with strengthening drills by method |
 | `js/routines.js` | Ready-made routines, timing rules and saved routines |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install-to-home-screen and offline support |
 | `js/body.js` | Loads the anatomical model and shades fibres and tendons |
 | `assets/body.bin` | The 3D model: ~300 real muscles and the skeleton, grouped into the 87 muscles |
-| `tools/build_model.py` | Rebuilds `assets/body.bin` from the BodyParts3D STL files |
+| `tools/build_model.py` | Rebuilds `assets/body.bin` from the BodyParts3D STL files, and finds the joint positions |
 | `js/app.js` | Scene, camera moves, picking, search and panel |
 | `vendor/` | three.js r170 (MIT) |
 

@@ -133,11 +133,11 @@ body { display: flex; flex-direction: column; height: 100dvh; }
   box-shadow: 0 -6px 18px rgba(60, 40, 20, .08);
 }
 .tabs {
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   border-bottom: 1px solid var(--rule);
 }
 .tabs button {
-  padding: 11px 8px 9px;
+  padding: 11px 4px 9px;
   border: 0; border-bottom: 3px solid transparent;
   background: none; color: var(--ink-soft);
   font: 600 15px Georgia, serif; letter-spacing: .02em;
@@ -467,3 +467,21 @@ body { display: flex; flex-direction: column; height: 100dvh; }
   .filters-label { padding-top: 6px; }
   #legend { top: auto; bottom: 30px; }
 }
+
+/* ---------- joints ---------- */
+.swatch.spot { background: radial-gradient(circle, #ffb36b 0 35%, #ff7a1a 36% 100%); border-radius: 50%; }
+#detail .section.method small { display: block; margin: 3px 0 0; font-size: 12px; line-height: 1.35; }
+#detail h2.sub { margin-top: 18px; font-size: 18px; }
+.facts { margin: 6px 0 4px; font-size: 13px; line-height: 1.4; }
+.facts dt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-top: 6px; }
+.facts dd { margin: 1px 0 0; }
+.tags i.kind-joint { background: #5b4a7a; color: #fff; }
+.tags i.kind-tendon, .tags i.kind-band, .tags i.kind-ligament { background: #8a5a2c; color: #fff; }
+.tags i.m-iso { background: #3d5a63; color: #fff; }
+.tags i.m-ecc { background: #7b1f19; color: #fff; }
+.tags i.m-hsr { background: #4a3b2c; color: #fff; }
+.tags i.m-stab { background: #2f6b4f; color: #fff; }
+.tags i.m-mob { background: #8a6a2c; color: #fff; }
+.tags i.m-plyo { background: #a0461a; color: #fff; }
+.related { margin: 16px 0 4px; }
+.related .ghost-btn { width: 100%; }

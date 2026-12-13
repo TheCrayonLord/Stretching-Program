@@ -1,10 +1,10 @@
 // Offline support: serve everything from the cache and refresh it in the
 // background, so the app opens instantly and works without a connection.
 // Bump VERSION when files are removed or renamed.
-const VERSION = 'stretch-atlas-v1';
+const VERSION = 'stretch-atlas-v2';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/body.js', 'js/data.js', 'js/muscles.js', 'js/exercises.js', 'js/routines.js',
+  'js/app.js', 'js/body.js', 'js/data.js', 'js/muscles.js', 'js/exercises.js', 'js/routines.js', 'js/joints.js',
   'vendor/three.module.min.js', 'vendor/OrbitControls.js', 'assets/body.bin',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];

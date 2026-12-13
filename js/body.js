@@ -25,9 +25,54 @@ const FIBRE_GLSL = /* glsl */ `
   }
 `;
 
+// Joint / tendon spots: every surface glows softly near the active spots.
+// Shared uniforms, so setting them once lights bone and muscle alike.
+export const MAX_SPOTS = 8;
+export const spotUniforms = {
+  uSpots: { value: Array.from({ length: MAX_SPOTS }, () => new THREE.Vector4()) },
+  uSpotN: { value: 0 },
+  uSpotGlow: { value: 0 },
+  uSpotColor: { value: new THREE.Color(0xff5a0a) },
+};
+function withSpots(shader) {
+  Object.assign(shader.uniforms, spotUniforms);
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>
+      varying vec3 vSpotPos;`)
+    .replace('#include <project_vertex>', `#include <project_vertex>
+      vSpotPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+      varying vec3 vSpotPos;
+      uniform vec4 uSpots[${MAX_SPOTS}];
+      uniform float uSpotN, uSpotGlow;
+      uniform vec3 uSpotColor;`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float spotG = 0.0;
+      if (uSpotGlow > 0.001) {
+        for (int i = 0; i < ${MAX_SPOTS}; i++) {
+          if (float(i) >= uSpotN) break;
+          float d = distance(vSpotPos, uSpots[i].xyz) / (uSpots[i].w * 1.25);
+          float core = 1.0 - smoothstep(0.45, 1.0, d);
+          float halo = (1.0 - smoothstep(1.0, 1.8, d)) * 0.35;
+          float ring = (1.0 - smoothstep(0.0, 0.08, abs(d - 0.85))) * 0.5;
+          spotG = max(spotG, core + halo + ring);
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, uSpotColor, clamp(spotG, 0.0, 1.0) * 0.75);
+      }`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += uSpotColor * spotG * uSpotGlow * 0.5;`);
+}
+function spotMaterial(params) {
+  const m = new THREE.MeshStandardMaterial(params);
+  m.onBeforeCompile = withSpots;
+  return m;
+}
+
 function muscleMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   m.onBeforeCompile = (shader) => {
+    withSpots(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec2 aPerp; attribute float aTendon;
@@ -78,7 +123,7 @@ export async function loadBody(onProgress, url = globalThis.STRETCH_ATLAS_MODEL 
   const pickables = [];
 
   const fadeable = (m) => { m.transparent = true; m.userData.fade = 1; return m; };
-  const boneMat = fadeable(new THREE.MeshStandardMaterial({ color: 0xe9dfcb, roughness: 0.6 }));
+  const boneMat = fadeable(spotMaterial({ color: 0xe9dfcb, roughness: 0.6 }));
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0xe2cfc2, roughness: 0.45 });
   const faceMat = fadeable(muscleMaterial());
   const muscleFor = (id) => {
@@ -152,5 +197,9 @@ export async function loadBody(onProgress, url = globalThis.STRETCH_ATLAS_MODEL 
     g.facing = dir.lengthSq() > 1e-8 ? dir.normalize() : new THREE.Vector3(0, 0, 1);
   }
 
-  return { root, muscles, pickables, boneMat, faceMat, height: sy, credit: head.source };
+  // joint spots: name -> { center, radius }
+  const spots = new Map();
+  for (const [k, [x, y, z, r]] of Object.entries(head.spots || {})) spots.set(k, { center: new THREE.Vector3(x, y, z), radius: r });
+
+  return { root, muscles, pickables, boneMat, faceMat, spots, height: sy, credit: head.source };
 }
