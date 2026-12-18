@@ -180,8 +180,21 @@ function viewFor(ids) {
 }
 
 const VIEWS = { front: [0, 0.08, 1], back: [0, 0.08, -1], side: [1, 0.08, 0] };
+// Fit the whole figure between the title and the camera buttons, so on short
+// phone screens the head and feet aren't hidden behind them.
+const plateEl = document.querySelector('.plate');
+let userMoved = false;
 function goHome(view = 'front', ms = 900) {
-  flyTo(HOME.center, HOME.radius, VIEWS[view], ms);
+  userMoved = false;
+  const h = Math.max(1, stage.clientHeight);
+  const top = (plateEl.offsetHeight + 4) / h;                 // title
+  const views = document.querySelector('.views');
+  const bottom = (h - views.offsetTop + 4) / h;                // camera buttons
+  const free = Math.max(0.55, 1 - top - bottom);
+  const radius = HOME.radius / free;
+  const center = HOME.center.clone();
+  center.y += radius * (top - bottom); // keep the body centred in the free band
+  flyTo(center, radius, VIEWS[view], ms);
 }
 
 /* ---------- app state ---------- */
@@ -406,6 +419,7 @@ let tapCancelled = false;
 
 canvas.addEventListener('pointerdown', (ev) => {
   flight = null; // user takes over
+  userMoved = true;
   tapCancelled = pointers.size > 0; // multi-touch gesture, never a tap
   pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, t: performance.now() });
 });
@@ -439,7 +453,7 @@ canvas.addEventListener('pointerup', (ev) => {
 });
 canvas.addEventListener('pointercancel', (ev) => pointers.delete(ev.pointerId));
 canvas.addEventListener('pointerleave', () => { hovered = null; tip.hidden = true; });
-canvas.addEventListener('wheel', () => { flight = null; }, { passive: true });
+canvas.addEventListener('wheel', () => { flight = null; userMoved = true; }, { passive: true });
 
 document.querySelector('.views').addEventListener('click', (ev) => {
   const btn = ev.target.closest('button');
@@ -1131,7 +1145,11 @@ function resize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
-new ResizeObserver(resize).observe(stage);
+new ResizeObserver(() => {
+  resize();
+  // keep the home framing (e.g. phone rotated) unless the viewer has moved the camera
+  if (state.view.kind === 'list' && !flight && !userMoved) goHome('front', 0);
+}).observe(stage);
 resize();
 
 setTab(state.tab);

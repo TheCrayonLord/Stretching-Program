@@ -57,6 +57,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
   color: var(--red);
 }
 .plate p { margin: 3px 0 0; font-size: 11.5px; color: var(--ink-soft); }
+.wide-only { display: none; }
 
 .views {
   position: absolute; right: 10px; bottom: 10px;
@@ -460,6 +461,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .focused .plate { opacity: 0; }
 .plate h1 { font-size: 30px; }
   .plate p { font-size: 13px; }
+  .wide-only { display: inline; }
   .views { right: 16px; bottom: 16px; }
   .credit { display: block; }
   .chips { flex-wrap: wrap; overflow: visible; }
