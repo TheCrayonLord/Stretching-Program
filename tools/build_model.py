@@ -258,9 +258,9 @@ def bone_v(pat, side=None):
         if p['kind'] != 'bone':
             continue
         n = p['name']
-        if side and not n.startswith(side + ' '):
+        if side and not re.search(rf'\b{side}\b', n):
             continue
-        if re.search(pat, re.sub(r'^(left|right) ', '', n)):
+        if re.search(pat, re.sub(r'\b(left|right) ', '', n)):
             out.append(to_scene(np.asarray(p['mesh'].vertices, dtype=np.float64)))
     if not out:
         raise SystemExit(f'no bone matches {pat!r} {side}')
@@ -324,6 +324,15 @@ for side, sx in (('left', 1), ('right', -1)):
     raw_spots[f'ankle_lat_{s}'] = contact(fib, tal, 0.022, 0.03)
     raw_spots[f'heel_{s}'] = (extreme(calc, 2, -1, 0.04), 0.025)
     raw_spots[f'plantar_{s}'] = (extreme(calc, 1, -1, 0.05), 0.03)
+    mand = bone_v(r'^mandible$')
+    raw_spots[f'tmj_{s}'] = contact(mand[mand[:, 0] * sx > 0], bone_v(r'^temporal bone$', side), 0.017, 0.022)
+    fingers = '(index|middle|ring|little) finger'
+    meta = bone_v(r'^(second|third|fourth|fifth) metacarpal bone$', side)
+    prox, mid = bone_v(rf'^proximal phalanx of {fingers}$', side), bone_v(rf'^middle phalanx of {fingers}$', side)
+    raw_spots[f'mcp_{s}'] = contact(meta, prox, 0.02, 0.035)
+    raw_spots[f'pip_{s}'] = contact(prox, mid, 0.018, 0.032)
+    raw_spots[f'dip_{s}'] = contact(mid, bone_v(rf'^distal phalanx of {fingers}$', side), 0.016, 0.03)
+    raw_spots[f'thumb_cmc_{s}'] = contact(bone_v(r'^first metacarpal bone$', side), bone_v(r'^trapezium$', side), 0.016, 0.02)
 
 def disc(name, r):
     v = bone_v(rf'^intervertebral disk of {name}$')

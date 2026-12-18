@@ -5,8 +5,8 @@ the style of a muscular-system anatomy chart.
 
 - **Four tabs** – *Stretches*, *Exercises*, *Joints* and *Routines* share the
   same body and search.
-- **Joints** – 10 joints (shoulder, elbow, wrist, neck, mid-back, lower back,
-  SI joint, hip, knee, ankle) and 10 tendons, ligaments and bands (IT band,
+- **Joints** – 12 joints (jaw/TMJ, shoulder, elbow, wrist, finger & thumb
+  joints, neck, mid-back, lower back, SI joint, hip, knee, ankle) and 10 tendons, ligaments and bands (IT band,
   Achilles, patellar tendon, rotator cuff tendons, tennis and golfer's elbow,
   gluteal and hamstring tendons, plantar fascia, ankle ligaments). The body
   turns see-through, the joint glows on the skeleton and the muscles that
@@ -14,7 +14,7 @@ the style of a muscular-system anatomy chart.
   isometric, eccentric, heavy & slow, stability & balance, mobility & control,
   and spring & impact, with a method filter. On this tab, tapping the body
   opens the nearest joint.
-- **Routines** – 18 ready-made routines filtered by goal (desk & posture, back
+- **Routines** – 19 ready-made routines filtered by goal (desk & posture, back
   pain, running, flexibility, strength, core, joints & tendons), plus your own:
   tap **+ Routine** on any stretch, exercise or joint drill, then reorder,
   rename or copy. Your routines are

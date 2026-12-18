@@ -159,7 +159,7 @@ function focusJoint(j) {
   }
   if (box.isEmpty()) return;
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  flyTo(sphere.center, Math.max(sphere.radius * 1.8, 0.24), j.view);
+  flyTo(sphere.center, Math.max(sphere.radius * 1.8, j.size || 0.24), j.view);
 }
 
 // look at the muscles from the side they face

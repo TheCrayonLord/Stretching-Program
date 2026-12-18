@@ -5,6 +5,7 @@
 // tissue:  muscle-model parts that ARE the structure (IT band, Achilles)
 // support: muscles that protect / load the structure (shown as secondary)
 // related: body part in the Stretches tab
+// size:    smallest close-up radius in metres (default 0.24)
 // drills:  [name, method, dose, how, YouTube search]
 //
 // Methods are different ways of loading connective tissue:
@@ -64,19 +65,54 @@ item({
   ],
 });
 item({
-  id: 'wrist', name: 'Wrist & Hand', kind: 'joint', view: [0.5, 0.1, 1], spots: 'wrist', related: 'forearms',
+  id: 'wrist', name: 'Wrist', kind: 'joint', view: [0.5, 0.1, 1], spots: 'wrist', related: 'forearms',
   structures: 'Radiocarpal joint, 8 carpal bones, TFCC, carpal tunnel and flexor retinaculum',
   about: 'Eight small bones that need both strength and range: push-ups and handstands ask for full extension under load.',
   issues: 'Wrist pain under load, carpal tunnel, TFCC strain, De Quervain’s',
-  tissue: 'hand', support: 'wrist_flex wrist_ext finger_flex finger_ext forearm_deep',
-  aliases: 'carpal tunnel tfcc hand fingers grip retinaculum de quervain thumb',
+  support: 'wrist_flex wrist_ext finger_flex finger_ext forearm_deep',
+  aliases: 'carpal tunnel tfcc retinaculum de quervain wrist pain push up wrist',
   drills: [
     ['Wrist CARs', 'mob', '2 × 5 each direction', 'Make a fist and slowly draw the biggest circle you can with the hand, keeping the forearm still.', 'wrist CARs'],
     ['Quadruped Wrist Rocks', 'mob', '2 × 10', 'On hands and knees, rock gently forward and back over the hands, then repeat with the fingers turned out and backwards.', 'quadruped wrist rocks warm up'],
+    ['Isometric Wrist Presses', 'iso', '2 × 10 s each direction', 'Press the palm, back of the hand and each side into your other hand at about half effort without letting the wrist move.', 'isometric wrist exercises'],
     ['Wrist Curl & Extension', 'hsr', '3 × 15 each', 'Rest the forearm on your thigh and curl a light dumbbell up and down slowly, palm up, then palm down.', 'wrist curl reverse wrist curl'],
-    ['Rice Bucket Training', 'hsr', '3 × 30 s', 'Plunge the hand into a bucket of rice and open, close and twist the fingers against the resistance.', 'rice bucket hand training'],
+    ['Wrist Roller', 'ecc', '3 × 2 rolls', 'Roll a light weight up on a cord with both hands, then lower it slowly by unrolling, palms down.', 'wrist roller exercise'],
+    ['Knuckle Push-Up Hold', 'stab', '3 × 20 s', 'Hold the top of a push-up on your fists (or knees and fists) with the wrists dead straight.', 'knuckle push up hold wrist'],
+  ],
+});
+item({
+  id: 'fingers', name: 'Finger & Thumb Joints', kind: 'joint', view: [0.55, 0.05, 1], spots: 'mcp pip dip thumb_cmc', related: 'forearms',
+  structures: 'Knuckles (MCP), middle and end finger joints (PIP and DIP), the thumb’s saddle joint at the wrist (CMC), collateral ligaments and the flexor tendon pulleys',
+  about: 'Fourteen finger joints and a very mobile thumb base, moved by long tendons from the forearm and small muscles in the hand. Regular full-range movement keeps them supple; grip work keeps them strong.',
+  issues: 'Stiff or arthritic fingers, thumb-base arthritis, trigger finger, jammed fingers, climbing pulley strains',
+  support: 'hand finger_flex finger_ext forearm_deep', size: 0.15,
+  aliases: 'fingers finger joints knuckles thumb hand grip arthritis trigger finger mcp pip dip cmc pulley climbing jammed',
+  drills: [
+    ['Tendon Glides', 'mob', '2 × 10', 'Move the fingers through the five tendon-glide positions: straight, hook, fist, tabletop, straight fist.', 'tendon glides hand exercise'],
+    ['Finger Blocking', 'mob', '2 × 10 each finger', 'Hold one finger just below a joint and bend only the joint above it, fully, then straighten.', 'finger blocking exercise'],
+    ['Thumb Opposition Circles', 'mob', '2 × 5', 'Touch the thumb tip to each fingertip in turn, making an O each time, then slide it down to the base of the little finger.', 'thumb opposition exercise'],
     ['Fingertip Plank', 'iso', '3 × 15–30 s', 'Hold a plank on the knees or feet with the palms lifted onto the fingertips.', 'fingertip plank'],
-    ['Tendon Glides', 'mob', '2 × 10', 'Move the fingers through the five tendon-glide positions: straight, hook, fist, tabletop, straight fist.', 'tendon glides hand exercise carpal tunnel'],
+    ['Plate Pinch Hold', 'iso', '3 × 20 s each side', 'Pinch two smooth plates (or a thick book) together between flat fingers and thumb and hold.', 'plate pinch grip'],
+    ['Putty Squeeze', 'hsr', '3 × 15', 'Squeeze therapy putty or a soft ball slowly with the whole hand, then with fingertip pinches.', 'therapy putty hand exercises'],
+    ['Band Finger Extension', 'hsr', '3 × 20', 'Put a rubber band around the fingertips and spread the fingers open, slowly.', 'rubber band finger extension'],
+    ['Rice Bucket Training', 'hsr', '3 × 30 s', 'Plunge the hand into a bucket of rice and open, close and twist the fingers against the resistance.', 'rice bucket hand training'],
+  ],
+});
+item({
+  id: 'jaw', name: 'Jaw (TMJ)', kind: 'joint', view: [1, 0.12, 0.6], spots: 'tmj', size: 0.13, related: 'neck',
+  structures: 'Temporomandibular joints in front of each ear, a cartilage disc inside each, the chewing muscles (masseter, temporalis, pterygoids)',
+  about: 'The jaw hinges and then slides forward as it opens. Clenching, grinding and a forward head posture overload it; gentle control drills help more than forcing it open.',
+  issues: 'TMJ disorder, clicking or popping, jaw pain, clenching and grinding (bruxism), limited opening',
+  support: 'hyoids scm neck_flexors suboccipitals',
+  aliases: 'tmj tmd jaw temporomandibular clicking popping clenching grinding bruxism lockjaw chewing mouth',
+  drills: [
+    ['Jaw Rest Position', 'mob', '3 × 1 min', 'Lips together, teeth apart, tongue resting on the roof of the mouth behind the front teeth. Breathe through the nose and let the jaw hang.', 'jaw rest position tmj'],
+    ['Tongue-Up Opening', 'mob', '2 × 10', 'Keep the tongue on the roof of the mouth and open slowly only as far as it stays there, then close. This trains hinging without sliding.', 'tongue up jaw opening exercise tmj'],
+    ['Mirror Opening', 'stab', '2 × 10', 'Facing a mirror, open and close slowly in a straight line, keeping the chin from drifting to one side.', 'tmj mirror exercise straight opening'],
+    ['Resisted Opening', 'iso', '3 × 5 × 5 s', 'Place a thumb under the chin and gently resist as you try to open, without the jaw moving.', 'resisted jaw opening tmj exercise'],
+    ['Resisted Closing', 'iso', '3 × 5 × 5 s', 'Open slightly, rest two fingers on the lower front teeth and gently resist closing.', 'resisted jaw closing tmj exercise'],
+    ['Resisted Side Glide', 'iso', '2 × 5 × 5 s each side', 'Hold a hand against the side of the jaw and gently push into it without letting the jaw move.', 'tmj lateral resistance exercise'],
+    ['Chin Tucks', 'stab', '2 × 10', 'Slide the chin straight back to stack the head over the shoulders: a forward head pulls on the jaw.', 'chin tuck posture'],
   ],
 });
 item({
@@ -351,5 +387,6 @@ for (const j of J) for (const s of j.spots) ITEM_FOR_SPOT[s] ||= j.id;
 ITEM_FOR_SPOT.gtroch = 'gluttendon';
 ITEM_FOR_SPOT.pfj = 'knee';
 ITEM_FOR_SPOT.shoulder = 'shoulder';
+ITEM_FOR_SPOT.wrist = 'wrist';
 // tapping a tissue that is the structure itself
-export const ITEM_FOR_MUSCLE = { it_band: 'itbandt', achilles: 'achillest' };
+export const ITEM_FOR_MUSCLE = { it_band: 'itbandt', achilles: 'achillest', hand: 'fingers' };

@@ -4,7 +4,7 @@
 import { REGIONS, REGION_BY_ID } from './data.js';
 import { EXERCISES } from './exercises.js';
 import { MUSCLES_BY_REGION } from './muscles.js';
-import { JOINT_BY_ID } from './joints.js';
+import { JOINTS, JOINT_BY_ID } from './joints.js';
 
 export const GOALS = [
   ['desk', 'Desk & posture'],
@@ -61,8 +61,13 @@ function drillTiming(d) {
 export function resolveStep(ref) {
   if (ref.startsWith('j:')) {
     const [, jointId, ...rest] = ref.split(':');
-    const joint = JOINT_BY_ID[jointId];
-    const d = joint && joint.drills.find((x) => x.name === rest.join(':'));
+    const name = rest.join(':');
+    let joint = JOINT_BY_ID[jointId];
+    let d = joint && joint.drills.find((x) => x.name === name);
+    if (!d) { // drill moved to another joint (e.g. hand drills now under fingers)
+      joint = JOINTS.find((x) => x.drills.some((y) => y.name === name));
+      d = joint && joint.drills.find((x) => x.name === name);
+    }
     if (!d) return null;
     return { ref, kind: 'joint', name: d.name, joint, drill: d, how: d.how, url: d.url, dose: d.dose,
       primary: joint.tissue, secondary: joint.support, spots: joint.spots, ...drillTiming(d) };
@@ -194,15 +199,21 @@ export const READY = [
   {
     id: 'joint-mobility', name: 'Daily Joint Flow', goals: ['joints', 'flexibility'],
     about: 'Controlled circles for every major joint. Takes about 10 minutes.',
-    steps: [D('neckjoint', 'Neck CARs'), D('shoulder', 'Shoulder CARs'), D('elbow', 'Elbow CARs'), D('wrist', 'Wrist CARs'),
+    steps: [D('neckjoint', 'Neck CARs'), D('shoulder', 'Shoulder CARs'), D('elbow', 'Elbow CARs'), D('wrist', 'Wrist CARs'), D('fingers', 'Tendon Glides'),
       D('midback', 'Open Book'), D('lowback', 'Cat-Cow'), D('hipjoint', 'Hip CARs'), D('hipjoint', '90/90 Switches'),
       D('anklejoint', 'Ankle CARs')],
+  },
+  {
+    id: 'jaw-relief', name: 'Jaw Relief (TMJ)', goals: ['joints', 'desk'],
+    about: 'Gentle control work for a tight, clicking or clenched jaw. Stay pain-free and never force the mouth open.',
+    steps: [D('jaw', 'Jaw Rest Position'), D('neckjoint', 'Chin Tuck Hold'), D('jaw', 'Tongue-Up Opening'), D('jaw', 'Mirror Opening'),
+      D('jaw', 'Resisted Opening'), D('jaw', 'Resisted Closing'), D('jaw', 'Resisted Side Glide')],
   },
   {
     id: 'elbow-wrist', name: 'Elbow & Wrist Armour', goals: ['joints', 'strength'],
     about: 'For lifters, climbers and keyboard users: tennis and golfer’s elbow prevention plus wrist strength.',
     steps: [D('wrist', 'Wrist CARs'), D('tennis', 'Isometric Wrist Extension'), D('golfers', 'Isometric Wrist Flexion'),
-      D('tennis', 'Eccentric Wrist Extension'), D('elbow', 'Hammer Rotations'), D('wrist', 'Rice Bucket Training')],
+      D('tennis', 'Eccentric Wrist Extension'), D('elbow', 'Hammer Rotations'), D('fingers', 'Rice Bucket Training')],
   },
 ];
 
