@@ -60,9 +60,10 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .wide-only { display: none; }
 
 .views {
-  position: absolute; right: 10px; bottom: 10px;
-  display: flex; gap: 6px;
+  position: absolute; right: 8px; bottom: 8px;
+  display: flex; gap: 5px;
 }
+.views button { padding: 5px 10px; font-size: 12.5px; }
 .views button, .back {
   font: inherit; font-size: 13px;
   padding: 7px 12px;
@@ -126,7 +127,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
   position: relative;
   min-width: 0;
   overflow: hidden;
-  flex: 0 0 48%;
+  flex: 0 0 45%;
   min-height: 0;
   display: flex; flex-direction: column;
   background: var(--card);
@@ -462,7 +463,8 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .plate h1 { font-size: 30px; }
   .plate p { font-size: 13px; }
   .wide-only { display: inline; }
-  .views { right: 16px; bottom: 16px; }
+  .views { right: 16px; bottom: 16px; gap: 6px; }
+  .views button { padding: 7px 12px; font-size: 13px; }
   .credit { display: block; }
   .chips { flex-wrap: wrap; overflow: visible; }
   .filters { align-items: flex-start; }

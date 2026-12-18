@@ -92,9 +92,9 @@ function fitDistance(radius) {
   return radius / Math.sin(Math.min(v, h));
 }
 
-function flyTo(center, radius, dir, ms = 900) {
+function flyTo(center, radius, dir, ms = 900, distance = null) {
   const to = new THREE.Spherical().setFromVector3(new THREE.Vector3(...dir).normalize());
-  to.radius = fitDistance(radius);
+  to.radius = distance ?? fitDistance(radius);
   const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   // take the short way round
   let dTheta = to.theta - from.theta;
@@ -180,21 +180,28 @@ function viewFor(ids) {
 }
 
 const VIEWS = { front: [0, 0.08, 1], back: [0, 0.08, -1], side: [1, 0.08, 0] };
-// Fit the whole figure between the title and the camera buttons, so on short
-// phone screens the head and feet aren't hidden behind them.
+// Fit the whole figure, as large as it goes, between the title and the
+// camera buttons, so on short phone screens they don't cover the head or feet.
 const plateEl = document.querySelector('.plate');
+const viewsEl = document.querySelector('.views');
+const bodySize = new THREE.Box3().setFromObject(body.root).getSize(new THREE.Vector3());
 let userMoved = false;
 function goHome(view = 'front', ms = 900) {
   userMoved = false;
   const h = Math.max(1, stage.clientHeight);
-  const top = (plateEl.offsetHeight + 4) / h;                 // title
-  const views = document.querySelector('.views');
-  const bottom = (h - views.offsetTop + 4) / h;                // camera buttons
-  const free = Math.max(0.55, 1 - top - bottom);
-  const radius = HOME.radius / free;
+  const top = (plateEl.offsetHeight + 2) / h;              // title
+  const bottom = (h - viewsEl.offsetTop + 2) / h;          // camera buttons
+  const free = Math.max(0.6, 1 - top - bottom);
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const tanH = tanV * camera.aspect;
+  const width = view === 'side' ? bodySize.z : bodySize.x;
+  const distance = Math.max(
+    (bodySize.y * 1.03) / (2 * free * tanV),               // head to toe fills the free band
+    (width * 1.08) / (2 * tanH),                           // arms fit across
+  );
   const center = HOME.center.clone();
-  center.y += radius * (top - bottom); // keep the body centred in the free band
-  flyTo(center, radius, VIEWS[view], ms);
+  center.y += (top - bottom) * distance * tanV;             // centre the body in the free band
+  flyTo(center, HOME.radius, VIEWS[view], ms, distance);
 }
 
 /* ---------- app state ---------- */
